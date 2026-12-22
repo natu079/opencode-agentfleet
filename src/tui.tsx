@@ -2,6 +2,7 @@ import { Plugin, usePlugin } from "@opencode/plugin/tui"
 import { TextAttributes } from "@opentui/core"
 import { useTerminalDimensions } from "@opentui/solid"
 import { For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js"
+import { detectLanguage, strings, type Language, type Strings } from "./i18n.js"
 import { Fleet } from "./rpc.js"
 
 const COLORS = {
@@ -14,29 +15,6 @@ const COLORS = {
   error: "#ea6962",
   selected: "#d8a657",
   border: "#504945",
-  panel: "#282828",
-}
-
-const GLYPH: Record<string, string> = {
-  queued: "○",
-  running: "◐",
-  verifying: "◇",
-  repairing: "↻",
-  pr: "⇧",
-  done: "●",
-  failed: "✗",
-  cancelled: "⊘",
-}
-
-const STATUS_LABEL: Record<string, string> = {
-  queued: "待機中",
-  running: "実行中",
-  verifying: "検証中",
-  repairing: "修正中",
-  pr: "PR準備",
-  done: "完了",
-  failed: "失敗",
-  cancelled: "取消",
 }
 
 const STATUS_COLOR: Record<string, string> = {
@@ -136,44 +114,31 @@ function isDoneWithoutChecks(task: TaskView): boolean {
   return task.status === "done" && !hasChecks(task) && (task.checks?.length ?? 0) === 0
 }
 
-function statusView(task: TaskView): { glyph: string; label: string; color: string; detail: string } {
-  if (task.pendingPermission) {
-    return {
-      glyph: "!",
-      label: "承認待ち",
-      color: COLORS.warn,
-      detail: "権限リクエストを承認してください(a キー)",
-    }
-  }
+function statusView(task: TaskView, t: Strings): { glyph: string; label: string; color: string; detail: string } {
+  if (task.pendingPermission) return { ...t.status.pending, color: COLORS.warn }
   switch (task.status) {
     case "queued":
-      return { glyph: GLYPH.queued, label: STATUS_LABEL.queued, color: STATUS_COLOR.queued, detail: "順番待ちです" }
+      return { ...t.status.queued, color: STATUS_COLOR.queued }
     case "running":
-      return { glyph: GLYPH.running, label: STATUS_LABEL.running, color: STATUS_COLOR.running, detail: "エージェントが作業中です" }
+      return { ...t.status.running, color: STATUS_COLOR.running }
     case "verifying":
-      return { glyph: GLYPH.verifying, label: STATUS_LABEL.verifying, color: STATUS_COLOR.verifying, detail: "チェックを実行中です" }
+      return { ...t.status.verifying, color: STATUS_COLOR.verifying }
     case "repairing":
-      return { glyph: GLYPH.repairing, label: STATUS_LABEL.repairing, color: STATUS_COLOR.repairing, detail: "チェック失敗をエージェントに差し戻しました" }
+      return { ...t.status.repairing, color: STATUS_COLOR.repairing }
     case "pr":
-      return { glyph: GLYPH.pr, label: STATUS_LABEL.pr, color: STATUS_COLOR.pr, detail: "コミット・PR 作成を準備中です" }
+      return { ...t.status.pr, color: STATUS_COLOR.pr }
     case "done": {
-      if (task.prUrl) {
-        return { glyph: GLYPH.done, label: "完了(PR済)", color: COLORS.accent, detail: "ブランチはまだマージされていません" }
-      }
-      if (checksPassed(task)) {
-        return { glyph: GLYPH.done, label: "完了(検証済)", color: COLORS.accent, detail: "チェック合格・コミット済み(ブランチは未マージ)" }
-      }
-      if (isDoneWithoutChecks(task)) {
-        return { glyph: GLYPH.done, label: "完了(未検証)", color: COLORS.warn, detail: "チェック未設定のままコミット(未マージ)" }
-      }
-      return { glyph: GLYPH.done, label: "完了(未検証)", color: COLORS.warn, detail: "コミット済み(ブランチは未マージ)" }
+      if (task.prUrl) return { ...t.status.donePr, color: COLORS.accent }
+      if (checksPassed(task)) return { ...t.status.doneVerified, color: COLORS.accent }
+      if (isDoneWithoutChecks(task)) return { ...t.status.doneUnverified, color: COLORS.warn }
+      return { ...t.status.doneOther, color: COLORS.warn }
     }
     case "failed":
-      return { glyph: GLYPH.failed, label: STATUS_LABEL.failed, color: COLORS.error, detail: "失敗しました。下のエラーとログを確認してください" }
+      return { ...t.status.failed, color: COLORS.error }
     case "cancelled":
-      return { glyph: GLYPH.cancelled, label: STATUS_LABEL.cancelled, color: COLORS.dim, detail: "キャンセルされました(r で再試行できます)" }
+      return { ...t.status.cancelled, color: COLORS.dim }
     default:
-      return { glyph: "?", label: task.status, color: COLORS.dim, detail: "" }
+      return { ...t.status.unknown(task.status), color: COLORS.dim }
   }
 }
 
@@ -210,16 +175,21 @@ function FleetPage() {
   const [root, setRoot] = createSignal<string>("")
   const [error, setError] = createSignal<string | undefined>()
   const [selected, setSelected] = createSignal(0)
+  const [configLanguage, setConfigLanguage] = createSignal<string>("auto")
   const dims = useTerminalDimensions()
   let busy = false
+
+  const lang = createMemo<Language>(() => detectLanguage(configLanguage()))
+  const t = createMemo<Strings>(() => strings(lang()))
+  const badgeWidth = () => (lang() === "ja" ? 15 : 19)
 
   const maxLogs = () => (dims().height >= 38 ? 5 : 3)
 
   const listTitleMax = () => {
     const rootInner = dims().width - 2
-    const leftWidth = Math.max(30, Math.floor((rootInner - 1) * 0.36))
+    const leftWidth = Math.max(32, Math.floor((rootInner - 1) * 0.38))
     const panelInner = leftWidth - 4
-    return Math.max(4, panelInner - 1 - 1 - 15 - 1 - 1)
+    return Math.max(4, panelInner - 1 - 1 - badgeWidth() - 1 - 1)
   }
 
   const location = () => plugin.location ?? plugin.data.location.default()
@@ -244,6 +214,7 @@ function FleetPage() {
       const next: TaskView[] = res?.tasks ?? []
       setTasks(next)
       if (res?.config?.root) setRoot(String(res.config.root))
+      if (res?.config?.language) setConfigLanguage(String(res.config.language))
       if (selected() >= next.length) setSelected(Math.max(0, next.length - 1))
       setError(undefined)
     } catch (err) {
@@ -263,16 +234,17 @@ function FleetPage() {
 
   const newTask = async () => {
     if (busy) return
+    const tr = t()
     const prompt = await plugin.ui.dialog.prompt({
-      title: "新しいタスク",
-      description: "タスクの内容を入力してください。専用の git worktree でエージェントが実行します。",
-      placeholder: "例: ログインのリダイレクトループを修正して",
+      title: tr.newTaskTitle,
+      description: tr.newTaskDescription,
+      placeholder: tr.newTaskPlaceholder,
     })
     if (!prompt || !prompt.trim()) return
     busy = true
     try {
       const res: any = await rpc.submit({ prompt: prompt.trim() }, { location: location() })
-      toast(`タスクを投入しました: ${res.id}`, "success")
+      toast(t().submitted(res.id), "success")
       await refresh()
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "error")
@@ -287,7 +259,7 @@ function FleetPage() {
     busy = true
     try {
       const res: any = await rpc[name]({ id: task.id }, { location: location() })
-      if (!res?.ok) toast(`${task.id} は現在の状態(${task.status})では実行できません`, "warning")
+      if (!res?.ok) toast(t().actionNotAllowed(task.id, task.status), "warning")
       await refresh()
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "error")
@@ -302,7 +274,7 @@ function FleetPage() {
     busy = true
     try {
       const res: any = await rpc.clean(task ? { id: task.id } : {}, { location: location() })
-      toast(`worktree を ${res?.removed ?? 0} 件削除しました`, "info")
+      toast(t().removedWorktrees(res?.removed ?? 0), "info")
       await refresh()
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "error")
@@ -314,7 +286,7 @@ function FleetPage() {
   const openSession = () => {
     const task = current()
     if (!task?.sessionID) {
-      toast("このタスクにはまだセッションがありません", "info")
+      toast(t().noSession, "info")
       return
     }
     if (!plugin.ui.tabs.focus(task.sessionID)) {
@@ -374,34 +346,46 @@ function FleetPage() {
       </box>
 
       <box flexDirection="row" gap={2} flexShrink={0}>
-        <text fg={counts().active > 0 ? COLORS.info : COLORS.dim}>実行中 {counts().active}</text>
-        <text fg={counts().queued > 0 ? COLORS.text : COLORS.dim}>待機 {counts().queued}</text>
-        <text fg={counts().done > 0 ? COLORS.accent : COLORS.dim}>完了 {counts().done}</text>
-        <text fg={counts().failed > 0 ? COLORS.error : COLORS.dim}>失敗 {counts().failed}</text>
-        <text fg={counts().pending > 0 ? COLORS.warn : COLORS.dim}>承認待ち {counts().pending}</text>
-        <text fg={COLORS.dim}>合計コスト ${counts().cost.toFixed(3)}</text>
+        <text fg={counts().active > 0 ? COLORS.info : COLORS.dim}>
+          {t().summaryActive} {counts().active}
+        </text>
+        <text fg={counts().queued > 0 ? COLORS.text : COLORS.dim}>
+          {t().summaryQueued} {counts().queued}
+        </text>
+        <text fg={counts().done > 0 ? COLORS.accent : COLORS.dim}>
+          {t().summaryDone} {counts().done}
+        </text>
+        <text fg={counts().failed > 0 ? COLORS.error : COLORS.dim}>
+          {t().summaryFailed} {counts().failed}
+        </text>
+        <text fg={counts().pending > 0 ? COLORS.warn : COLORS.dim}>
+          {t().summaryPending} {counts().pending}
+        </text>
+        <text fg={COLORS.dim}>
+          {t().summaryCost} ${counts().cost.toFixed(3)}
+        </text>
       </box>
 
       <Show when={counts().pending > 0}>
         <text fg={COLORS.warn} flexShrink={0}>
-          ! 承認待ちが {counts().pending} 件あります — 対象を選択して a で承認してください
+          {t().pendingWarning(counts().pending)}
         </text>
       </Show>
       <Show when={counts().unverified > 0}>
         <text fg={COLORS.warn} flexShrink={0}>
-          ⚠ 未検証の完了が {counts().unverified} 件あります — checks 未設定のため、エージェントの完了をそのまま採用しています
+          {t().unverifiedWarning(counts().unverified)}
         </text>
       </Show>
       <Show when={error()}>
         <text fg={COLORS.error} flexShrink={0}>
-          エラー: {error()}
+          {t().rpcError(error() ?? "")}
         </text>
       </Show>
 
       <box flexDirection="row" flexGrow={1} flexShrink={1} minHeight={0} gap={1}>
         <box
-          width="36%"
-          minWidth={30}
+          width="38%"
+          minWidth={32}
           flexShrink={0}
           minHeight={0}
           overflow="hidden"
@@ -409,24 +393,27 @@ function FleetPage() {
           border
           borderStyle="rounded"
           borderColor={COLORS.border}
-          title={` タスク一覧 (${tasks().length}) `}
+          title={t().taskListTitle(tasks().length)}
           titleColor={COLORS.accent}
           padding={1}
           gap={1}
         >
           <Show when={tasks().length === 0}>
-            <text fg={COLORS.dim}>まだタスクがありません。{"\n"}n キーで新しいタスクを投入してください。</text>
+            <box flexDirection="column" gap={0}>
+              <text fg={COLORS.dim}>{t().noTasks}</text>
+              <text fg={COLORS.dim}>{t().noTasksHint}</text>
+            </box>
           </Show>
           <For each={tasks()}>
             {(task, index) => {
               const active = () => index() === selected()
-              const view = () => statusView(task)
+              const view = () => statusView(task, t())
               return (
                 <box flexDirection="row" gap={1}>
                   <text fg={active() ? COLORS.selected : COLORS.dim} flexShrink={0}>
                     {active() ? "▸" : " "}
                   </text>
-                  <text fg={view().color} flexShrink={0} width={15}>
+                  <text fg={view().color} flexShrink={0} width={badgeWidth()}>
                     {view().glyph} {view().label}
                   </text>
                   <text fg={active() ? COLORS.bright : COLORS.text} flexGrow={1} flexShrink={1}>
@@ -447,12 +434,12 @@ function FleetPage() {
           border
           borderStyle="rounded"
           borderColor={COLORS.border}
-          title=" 選択中のタスク "
+          title={t().selectedTaskTitle}
           titleColor={COLORS.accent}
           padding={1}
           gap={1}
         >
-          <Show when={current()} fallback={<text fg={COLORS.dim}>タスクを選択してください。</text>}>
+          <Show when={current()} fallback={<text fg={COLORS.dim}>{t().selectTask}</text>}>
             {(task) => (
               <>
                 <text fg={COLORS.bright} attributes={TextAttributes.BOLD}>
@@ -461,19 +448,22 @@ function FleetPage() {
 
                 <box flexDirection="column" gap={0}>
                   <Row
-                    label="状態"
-                    value={`${statusView(task()).glyph} ${statusView(task()).label} — ${statusView(task()).detail}`}
-                    valueColor={statusView(task()).color}
+                    label={t().stateLabel}
+                    value={`${statusView(task(), t()).glyph} ${statusView(task(), t()).label} — ${statusView(task(), t()).detail}`}
+                    valueColor={statusView(task(), t()).color}
                   />
-                  <Row label="ブランチ" value={task().base ? `${task().branch} (from ${task().base})` : task().branch} />
-                  <Row label="作業場所" value={task().directory} valueColor={COLORS.dim} />
-                  <Row label="試行" value={`${task().attempts} / ${task().maxAttempts}`} />
-                  <Row label="コスト" value={`$${Number(task().cost ?? 0).toFixed(3)}`} />
+                  <Row
+                    label={t().branchLabel}
+                    value={task().base ? `${task().branch} (from ${task().base})` : task().branch}
+                  />
+                  <Row label={t().worktreeLabel} value={task().directory} valueColor={COLORS.dim} />
+                  <Row label={t().attemptsLabel} value={`${task().attempts} / ${task().maxAttempts}`} />
+                  <Row label={t().costLabel} value={`$${Number(task().cost ?? 0).toFixed(3)}`} />
                   <Show when={task().model}>
-                    <Row label="モデル" value={task().model ?? ""} valueColor={COLORS.dim} />
+                    <Row label={t().modelLabel} value={task().model ?? ""} valueColor={COLORS.dim} />
                   </Show>
                   <Show when={task().sessionID}>
-                    <Row label="セッション" value={task().sessionID ?? ""} valueColor={COLORS.dim} />
+                    <Row label={t().sessionLabel} value={task().sessionID ?? ""} valueColor={COLORS.dim} />
                   </Show>
                 </box>
 
@@ -487,7 +477,7 @@ function FleetPage() {
                     gap={0}
                   >
                     <text fg={COLORS.warn} attributes={TextAttributes.BOLD}>
-                      ! 承認待ち — a キーで承認
+                      {t().pendingBoxTitle}
                     </text>
                     <text fg={COLORS.text}>
                       {task().pendingPermission?.action} {task().pendingPermission?.resources.join(" ")}
@@ -498,39 +488,45 @@ function FleetPage() {
                 <Show when={task().error}>
                   <box flexDirection="column" gap={0}>
                     <text fg={COLORS.error} attributes={TextAttributes.BOLD}>
-                      エラー
+                      {t().errorTitle}
                     </text>
                     <text fg={COLORS.error}>{task().error}</text>
                   </box>
                 </Show>
 
                 <Show when={task().prUrl}>
-                  <Row label="PR" value={task().prUrl ?? ""} valueColor={COLORS.accent} />
+                  <Row label={t().prLabel} value={task().prUrl ?? ""} valueColor={COLORS.accent} />
                 </Show>
                 <Show when={task().prError}>
-                  <text fg={COLORS.warn}>PR エラー: {task().prError}</text>
+                  <text fg={COLORS.warn}>{t().prError(task().prError ?? "")}</text>
                 </Show>
                 <Show when={task().status === "done" && !task().prUrl}>
-                  <text fg={COLORS.warn}>⚠ 未マージ: ブランチ {task().branch} にコミット済み(main は未変更)</text>
+                  <text fg={COLORS.warn}>{t().unmerged(task().branch)}</text>
                 </Show>
 
                 <box flexDirection="column" gap={0}>
                   <text fg={COLORS.accent} attributes={TextAttributes.BOLD}>
-                    検証
+                    {t().verificationTitle}
                   </text>
                   <Show when={(task().checks?.length ?? 0) === 0}>
                     <Show
                       when={hasChecks(task())}
-                      fallback={<text fg={COLORS.warn}>⚠ チェック未設定(自動検証なし)</text>}
+                      fallback={<text fg={COLORS.warn}>{t().noChecksConfigured}</text>}
                     >
-                      <text fg={COLORS.dim}>チェック待ち: {(task().checkCommands ?? []).join(" / ")}</text>
+                      <text fg={COLORS.dim}>
+                        {t().checksPending((task().checkCommands ?? []).join(" / "))}
+                      </text>
                     </Show>
                   </Show>
                   <For each={task().checks ?? []}>
                     {(check) => (
                       <text fg={check.exitCode === 0 ? COLORS.accent : COLORS.error}>
-                        {check.exitCode === 0 ? "✓" : "✗"} {check.command} (exit {check.exitCode ?? "timeout"},{" "}
-                        {(check.durationMs / 1000).toFixed(1)}s)
+                        {t().checkResult(
+                          check.exitCode === 0,
+                          check.command,
+                          String(check.exitCode ?? "timeout"),
+                          (check.durationMs / 1000).toFixed(1),
+                        )}
                       </text>
                     )}
                   </For>
@@ -538,10 +534,10 @@ function FleetPage() {
 
                 <box flexDirection="column" gap={0}>
                   <text fg={COLORS.accent} attributes={TextAttributes.BOLD}>
-                    最近の動き
+                    {t().recentActivityTitle}
                   </text>
                   <Show when={(task().log?.length ?? 0) === 0}>
-                    <text fg={COLORS.dim}>まだログがありません。</text>
+                    <text fg={COLORS.dim}>{t().noActivity}</text>
                   </Show>
                   <For each={(task().log ?? []).slice(-maxLogs())}>
                     {(entry) => <LogRow time={entry.time} text={entry.text} />}
@@ -554,8 +550,8 @@ function FleetPage() {
       </box>
 
       <box flexDirection="column" gap={0} flexShrink={0}>
-        <text fg={COLORS.dim}>操作  n 新規 · j/k 選択 · o セッション · a 承認 · r 再試行 · x 取消 · c 削除 · g 更新 · q 戻る</text>
-        <text fg={COLORS.dim}>記号  ● 完了  ◐ 実行中  ◇ 検証中  ↻ 修正中  ⇧ PR準備  ○ 待機  ! 承認待ち  ✗ 失敗  ⊘ 取消</text>
+        <text fg={COLORS.dim}>{t().keysLine}</text>
+        <text fg={COLORS.dim}>{t().legendLine}</text>
       </box>
     </box>
   )
@@ -573,7 +569,7 @@ export default Plugin.define({
       commands: [
         {
           id: "agentfleet.open",
-          title: "AgentFleet: フリートダッシュボードを開く",
+          title: strings(detectLanguage()).openCommandTitle,
           group: "AgentFleet",
           palette: true,
           slash: { name: "fleet", aliases: ["af"] },

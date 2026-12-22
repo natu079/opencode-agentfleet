@@ -145,6 +145,7 @@ Create `.opencode/agentfleet.json` in the repository root:
 
 ```json
 {
+  "language": "auto",
   "concurrency": 2,
   "maxAttempts": 3,
   "maxCostUsd": 5,
@@ -161,6 +162,7 @@ Create `.opencode/agentfleet.json` in the repository root:
 
 | Key | Default | Description |
 | --- | --- | --- |
+| `language` | `"auto"` | UI language: `"auto"` detects from `LANG` / locale, or force `"ja"` / `"en"`. `AGENTFLEET_LANG` overrides auto-detection. |
 | `concurrency` | `2` | Maximum number of tasks running at once |
 | `maxAttempts` | `3` | Total agent runs per task (initial run + automatic repairs) |
 | `maxCostUsd` | `5` | Fail a task when accumulated session cost exceeds this value |

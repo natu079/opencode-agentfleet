@@ -53,7 +53,10 @@ export interface Task {
   log: LogEntry[]
 }
 
+export type LanguagePreference = "auto" | "ja" | "en"
+
 export interface FleetConfig {
+  language: LanguagePreference
   concurrency: number
   maxAttempts: number
   maxCostUsd: number
@@ -83,6 +86,7 @@ export interface FleetState {
 }
 
 export const DEFAULT_CONFIG: FleetConfig = {
+  language: "auto",
   concurrency: 2,
   maxAttempts: 3,
   maxCostUsd: 5,

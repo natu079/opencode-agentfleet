@@ -145,6 +145,7 @@ OpenCode サーバー起動直後に API を叩くと、プラグインの読み
 
 ```json
 {
+  "language": "auto",
   "concurrency": 2,
   "maxAttempts": 3,
   "maxCostUsd": 5,
@@ -161,6 +162,7 @@ OpenCode サーバー起動直後に API を叩くと、プラグインの読み
 
 | キー | 既定値 | 説明 |
 | --- | --- | --- |
+| `language` | `"auto"` | UI の言語。`"auto"` は `LANG` / ロケールから自動判定、`"ja"` / `"en"` で固定。`AGENTFLEET_LANG` 環境変数でも上書き可能 |
 | `concurrency` | `2` | 同時実行するタスク数 |
 | `maxAttempts` | `3` | 1タスクあたりのエージェント実行回数(初回 + 自動修正) |
 | `maxCostUsd` | `5` | セッションコスト上限(超過で失敗) |
