@@ -1,0 +1,10 @@
+{
+  "concurrency": 2,
+  "maxAttempts": 3,
+  "maxCostUsd": 5,
+  "timeoutMinutes": 30,
+  "checkTimeoutMinutes": 10,
+  "checks": ["npm run typecheck", "npm test"],
+  "autoPr": false,
+  "autoApprove": false
+}

@@ -1,0 +1,54 @@
+{
+  "name": "opencode-agentfleet",
+  "version": "0.0.1",
+  "description": "Parallel task orchestration for OpenCode: run agents in git worktrees, verify with checks, and open PRs.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tui": "./src/tui.tsx",
+    "./rpc": "./src/rpc.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "dependencies": {
+    "@opencode/plugin": "2.5.1"
+  },
+  "peerDependencies": {
+    "@opentui/core": ">=0.8.0",
+    "@opentui/solid": ">=0.8.0",
+    "solid-js": ">=1.9.0"
+  },
+  "devDependencies": {
+    "@opencode/theme": "^2.5.1",
+    "@opentui/core": "^0.9.19",
+    "@opentui/solid": "^0.9.19",
+    "@types/node": "^22.0.0",
+    "solid-js": "^1.9.21",
+    "typescript": "^5.6.0"
+  },
+  "license": "MIT",
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "agent",
+    "orchestration",
+    "worktree",
+    "ai",
+    "cli"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/natu079/opencode-agentfleet.git"
+  },
+  "homepage": "https://github.com/natu079/opencode-agentfleet#readme",
+  "bugs": {
+    "url": "https://github.com/natu079/opencode-agentfleet/issues"
+  }
+}
