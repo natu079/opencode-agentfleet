@@ -17,7 +17,7 @@ afterEach(() => {
       // ignore
     }
   }
-  for (const key of ["XDG_STATE_HOME", "XDG_DATA_HOME", "PATH", "GH_LOG"]) {
+  for (const key of ["XDG_STATE_HOME", "XDG_DATA_HOME", "PATH", "GH_LOG", "GIT_CONFIG_GLOBAL"]) {
     const value = originalEnv[key]
     if (value === undefined) delete process.env[key]
     else process.env[key] = value
@@ -53,6 +53,10 @@ function useIsolatedEnv(): string {
   const base = makeTempDir("agentfleet-env-")
   process.env.XDG_STATE_HOME = join(base, "state")
   process.env.XDG_DATA_HOME = join(base, "data")
+  // Keep tests independent of the developer's global git config (signing, hooks, ...).
+  const gitConfig = join(base, "gitconfig")
+  writeFileSync(gitConfig, "[commit]\n\tgpgsign = false\n")
+  process.env.GIT_CONFIG_GLOBAL = gitConfig
   return base
 }
 
