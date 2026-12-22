@@ -227,6 +227,18 @@ npm test
 
 実際の OpenCode で試すには、テスト用リポジトリの `opencode.json` の `plugins` にこのディレクトリを指定し、`opencode` を起動して `/fleet` と入力します。
 
+## リリース
+
+メンテナーはバージョンタグを push するだけでリリースできます。GitHub Actions が npm の Trusted Publishing(OIDC)で provenance 付きで公開するため、手元に npm トークンは不要です:
+
+```sh
+npm version patch
+git push --follow-tags
+gh release create v$(node -p "require('./package.json').version") --generate-notes
+```
+
+公開ワークフローは `.github/workflows/publish.yml` です。このパッケージではトークンによる publish は無効化しています。
+
 ## ライセンス
 
 MIT

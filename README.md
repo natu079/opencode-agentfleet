@@ -231,6 +231,18 @@ The unit/integration test suite (`test/engine.test.ts`) drives the engine with a
 
 To try the plugin against real OpenCode, point `plugins` in a test repository's `opencode.json` at this directory, run `opencode`, and type `/fleet`.
 
+## Releasing
+
+Maintainers release by pushing a version tag; GitHub Actions publishes to npm using Trusted Publishing (OIDC) with provenance, so no npm token is required locally:
+
+```sh
+npm version patch
+git push --follow-tags
+gh release create v$(node -p "require('./package.json').version") --generate-notes
+```
+
+The publish workflow is `.github/workflows/publish.yml`. Token-based publishing is disabled for this package.
+
 ## License
 
 MIT
