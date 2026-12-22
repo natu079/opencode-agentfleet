@@ -1,6 +1,6 @@
 {
   "name": "opencode-agentfleet",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Parallel task orchestration for OpenCode: run agents in git worktrees, verify with checks, and open PRs.",
   "type": "module",
   "exports": {
