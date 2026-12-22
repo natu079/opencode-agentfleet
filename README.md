@@ -124,6 +124,8 @@ curl -u "opencode:$OPENCODE_PASSWORD" -X POST \
 
 Methods: `ping`, `list`, `submit`, `cancel`, `retry`, `approve`, `clean`.
 
+If you call the API immediately after starting the OpenCode server, the plugin may still be loading and return `rpc.unavailable`; retry after a moment.
+
 ## Configuration
 
 Create `.opencode/agentfleet.json` in the repository root:

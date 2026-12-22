@@ -124,6 +124,8 @@ curl -u "opencode:$OPENCODE_PASSWORD" -X POST \
 
 メソッド: `ping`, `list`, `submit`, `cancel`, `retry`, `approve`, `clean`。
 
+OpenCode サーバー起動直後に API を叩くと、プラグインの読み込みが終わっておらず `rpc.unavailable` が返ることがあります。少し待って再試行してください。
+
 ## 設定
 
 リポジトリルートに `.opencode/agentfleet.json` を置きます:
