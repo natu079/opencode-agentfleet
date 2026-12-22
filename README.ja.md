@@ -97,18 +97,31 @@ opencode plugin add opencode-agentfleet
 
 ```text
  agentfleet
- /home/me/dev/web · 3 task(s) · j/k select · n new · o open session · a approve · r retry · x cancel · c clean · g refresh · q back
-   ▸ ● fix-login [done] fleet/t-9f2a-1c
-       id t-9f2a-1c · attempts 2/3 · $0.412 · /home/me/.local/share/agentfleet/worktrees/web/t-9f2a-1c
-       session ses_7f3c... · PR: https://github.com/me/web/pull/128
-       14:02:11 attempt 1/3: prompting agent
-       14:03:40 check: npm test
-       14:03:42 ✗ npm test (exit 1, 2.1s)
-       14:03:42 check failed (npm test); sending failure back to the agent
-       14:05:10 ✓ npm test (exit 0, 2.0s)
-     ◐ add-rate-limit [running] fleet/t-9f2a-2b
-     ○ update-docs [queued] fleet/t-9f2a-3c
+ /home/me/dev/web
+
+ 実行中 1  待機 1  完了 2  失敗 0  承認待ち 0  合計コスト $0.912
+
+ ╭─ タスク一覧 (4) ──────────────────────────╮ ╭─ 選択中のタスク ─────────────────────────────────────────────────────────────╮
+ │ ▸ ● 完了(検証済)  fix-login のリダイレクト… │ │ fix-login のリダイレクトループを修正                                        │
+ │   ◐ 実行中        レート制限を追加           │ │ 状態        ● 完了(検証済) — チェック合格・コミット済み(ブランチは未マージ)   │
+ │   ● 完了(未検証)  update docs                │ │ ブランチ    fleet/t-9f2a-1c (from main)                                     │
+ │   ○ 待機中        キャッシュを有効化          │ │ 作業場所    /home/me/.local/share/agentfleet/worktrees/web/t-9f2a-1c        │
+ │                                              │ │ 試行        2 / 3                                                           │
+ │                                              │ │ コスト      $0.412                                                          │
+ │                                              │ │ ⚠ 未マージ: ブランチ fleet/t-9f2a-1c にコミット済み(main は未変更)          │
+ │                                              │ │ 検証                                                                        │
+ │                                              │ │ ✓ npm run typecheck (exit 0, 2.1s)                                          │
+ │                                              │ │ ✓ npm test (exit 0, 8.4s)                                                   │
+ │                                              │ │ 最近の動き                                                                  │
+ │                                              │ │ 14:03:42  ✗ npm test (exit 1, 2.1s)                                         │
+ │                                              │ │ 14:05:10  ✓ npm test (exit 0, 2.0s)                                         │
+ ╰──────────────────────────────────────────────╯ ╰─────────────────────────────────────────────────────────────────────────────╯
+ 操作  n 新規 · j/k 選択 · o セッション · a 承認 · r 再試行 · x 取消 · c 削除 · g 更新 · q 戻る
+ 記号  ● 完了  ◐ 実行中  ◇ 検証中  ↻ 修正中  ⇧ PR準備  ○ 待機  ! 承認待ち  ✗ 失敗  ⊘ 取消
 ```
+
+状態ラベル: `完了(検証済)` は全チェック合格、`完了(未検証)` は checks 未設定、`完了(PR済)` は PR 作成済み。完了したタスクはブランチに残るので、`git merge fleet/<id>` でマージします。`c` で完了タスクと worktree を削除できます。
+
 
 ### RPC API(スクリプト / CI 向け)
 
