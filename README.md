@@ -1,10 +1,16 @@
 # agentfleet
 
+[![CI](https://github.com/natu079/opencode-agentfleet/actions/workflows/ci.yml/badge.svg)](https://github.com/natu079/opencode-agentfleet/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/opencode-agentfleet)](https://www.npmjs.com/package/opencode-agentfleet)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 **Parallel task orchestration for OpenCode.** Give it a task; agentfleet creates an isolated git worktree, runs an OpenCode session there, verifies the result with your own checks, sends failures back to the agent until it passes, then commits and (optionally) opens a pull request.
 
 Built as a native [OpenCode V2](https://opencode.ai) plugin: one package with a server part (orchestrator) and a TUI part (dashboard).
 
 > agentfleet is intentionally small and focused. It is not an agent harness like oh-my-opencode; think of it as the outer loop that runs tasks to completion in the background.
+
+日本語版: [README.ja.md](README.ja.md)
 
 ## Features
 
@@ -21,54 +27,98 @@ Built as a native [OpenCode V2](https://opencode.ai) plugin: one package with a 
 - OpenCode **2.5.x** (built and tested against 2.5.1)
 - `git`
 - `gh` CLI (only when `autoPr` is enabled)
-- A SSH remote on `origin` when using `autoPr`
+- A git remote named `origin` when using `autoPr`
 
 ## Install
 
-Until the package is published, configure the local path in your `opencode.json(c)`:
+Once published to npm:
 
-```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "plugins": ["/absolute/path/to/agentfleet"]
-}
+```sh
+opencode plugin add opencode-agentfleet
 ```
 
-Once published:
+`opencode plugin add` installs the package and adds it to your global configuration. You can also register it manually:
 
 ```jsonc
+// ~/.config/opencode/opencode.json  (global, recommended)
 {
+  "$schema": "https://opencode.ai/config.json",
   "plugins": ["opencode-agentfleet"]
 }
 ```
 
-Global config (`~/.config/opencode/opencode.json`) is recommended so the plugin is available in every project.
+Or, before publishing / for local development, point at this directory:
 
-## Usage
-
-Open OpenCode in a repository and run the slash command:
-
-```
-/fleet
+```jsonc
+{
+  "plugins": ["/absolute/path/to/agentfleet"]
+}
 ```
 
-- `n` — new task (prompt dialog)
-- `j` / `k` — move selection
-- `o` — open the task's OpenCode session
-- `a` — approve a pending permission request
-- `r` — retry a failed/cancelled task
-- `x` — cancel a running/queued task
-- `c` — remove the selected task and its worktree (finished tasks only)
-- `g` — refresh
-- `q` — back to home
+Global config is recommended so the plugin is available in every project.
 
-You can also submit tasks over the RPC HTTP API:
+## Quick start
+
+1. Add `.opencode/agentfleet.json` to your repository (see [Configuration](#configuration)):
+
+   ```json
+   {
+     "model": "opencode-go/deepseek-v4.1-flash-fast",
+     "checks": ["npm run typecheck", "npm test"],
+     "autoPr": false
+   }
+   ```
+
+2. Start OpenCode in the repository and run the slash command:
+
+   ```
+   /fleet
+   ```
+
+3. Press `n`, describe the task, and press Enter. A worktree is created and the agent starts working.
+
+4. Watch the list. Press `o` to open the task's session in OpenCode, `a` to approve a permission request, `x` to cancel, `r` to retry, `c` to remove a finished task and its worktree.
+
+### TUI keys
+
+| Key | Action |
+| --- | --- |
+| `n` | New task (prompt dialog) |
+| `j` / `k` | Move selection |
+| `o` | Open the task's OpenCode session |
+| `a` | Approve a pending permission request |
+| `r` | Retry a failed/cancelled task |
+| `x` | Cancel a running/queued task |
+| `c` | Remove the selected task and its worktree (finished tasks only) |
+| `g` | Refresh |
+| `q` | Back to home |
+
+### Example dashboard
+
+```text
+ agentfleet
+ /home/me/dev/web · 3 task(s) · j/k select · n new · o open session · a approve · r retry · x cancel · c clean · g refresh · q back
+   ▸ ● fix-login [done] fleet/t-9f2a-1c
+       id t-9f2a-1c · attempts 2/3 · $0.412 · /home/me/.local/share/agentfleet/worktrees/web/t-9f2a-1c
+       session ses_7f3c... · PR: https://github.com/me/web/pull/128
+       14:02:11 attempt 1/3: prompting agent
+       14:03:40 check: npm test
+       14:03:42 ✗ npm test (exit 1, 2.1s)
+       14:03:42 check failed (npm test); sending failure back to the agent
+       14:05:10 ✓ npm test (exit 0, 2.0s)
+     ◐ add-rate-limit [running] fleet/t-9f2a-2b
+     ○ update-docs [queued] fleet/t-9f2a-3c
+```
+
+### RPC API (scripts / CI)
+
+All actions are exposed over the OpenCode RPC HTTP endpoint:
 
 ```sh
-# RPC endpoint: POST /api/rpc/agentfleet/submit
+# RPC endpoint: POST /api/rpc/agentfleet/<method>
 curl -u "opencode:$OPENCODE_PASSWORD" -X POST \
   -H 'Content-Type: application/json' \
-  -d '{"input":{"prompt":"Fix the login redirect loop"}}' \
+  -d '{"input":{"prompt":"Fix the login redirect loop","checks":["npm test"]}}' \
   "http://127.0.0.1:4097/api/rpc/agentfleet/submit?location%5Bdirectory%5D=/path/to/repo"
 ```
 
@@ -110,9 +160,23 @@ Create `.opencode/agentfleet.json` in the repository root:
 
 Per-submit overrides (`checks`, `model`, `agent`, `autoPr`, `maxAttempts`, `base`, `title`) are accepted by the `submit` RPC method.
 
+### Example checks
+
+```json
+{
+  "checks": [
+    "npm ci --no-audit --no-fund",
+    "npm run typecheck",
+    "npm test"
+  ]
+}
+```
+
+Keep checks deterministic and reasonably fast; each failing command's output is sent back to the agent as the repair prompt.
+
 ## How a task runs
 
-```
+```text
 queued → running → verifying ──(pass)──▶ pr → done
            ▲          │
            │       (fail)
@@ -120,16 +184,18 @@ queued → running → verifying ──(pass)──▶ pr → done
 ```
 
 1. Create worktree at `~/.local/share/agentfleet/worktrees/<repo>/<task-id>` on branch `fleet/<task-id>`.
-2. Create an OpenCode session whose location is that worktree and send the prompt.
+2. Create an OpenCode session whose location is that worktree and send the prompt (plus a note that the agent works autonomously in the worktree).
 3. Wait for `session.execution.succeeded` (or fail/interrupt/timeout).
 4. Run `checks` in the worktree.
-5. On failure, send the failing command and its output back to the same session and repeat.
+5. On failure, send the failing command and its output back to the same session and repeat (up to `maxAttempts`).
 6. On success, commit changes. If `autoPr` is enabled, push and run `gh pr create`.
 7. State is stored in `~/.local/state/agentfleet/<project-id>.json` (per-project file).
 
+If a permission request resolves to `ask` (for example reading a `.env` file), the task pauses and shows `! permission needed` in the dashboard. Press `a` to approve it, or set `"autoApprove": true` to answer automatically.
+
 ## Architecture
 
-```
+```text
 opencode-agentfleet (npm package)
 ├─ src/index.ts   server plugin: wires the engine to OpenCode (sessions, events, RPC)
 ├─ src/engine.ts  task queue, worktrees, checks, repair loop, git/gh, state file
@@ -148,16 +214,20 @@ opencode-agentfleet (npm package)
 - Cross-repository fleets (one queue spanning multiple repositories) are not supported yet: one fleet per OpenCode location.
 - `autoPr` requires a git remote named `origin` and authenticated `gh`.
 - Permission requests that resolve to `ask` pause the task until approved from the TUI (or set `autoApprove: true`).
-- Plugin APIs are still evolving; pin `@opencode/plugin` to the OpenCode version you run.
+- Plugin APIs are still evolving; `@opencode/plugin` is pinned to the OpenCode version tested (2.5.1).
+- The package targets OpenCode V2 only (not V1).
 
 ## Development
 
 ```sh
 npm install
 npm run typecheck
+npm test
 ```
 
-Load the local plugin by pointing `plugins` in your test project's `opencode.json` at this directory, then run `opencode` and type `/fleet`.
+The unit/integration test suite (`test/engine.test.ts`) drives the engine with a fake OpenCode context and real git repositories. It covers the happy path, repair loop, max attempts, `autoPr` with a stub `gh`, push failures, cancel, retry, permission approval, auto-approve, cost limits, and worktree cleanup.
+
+To try the plugin against real OpenCode, point `plugins` in a test repository's `opencode.json` at this directory, run `opencode`, and type `/fleet`.
 
 ## License
 
